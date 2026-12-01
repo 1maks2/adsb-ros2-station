@@ -37,6 +37,8 @@ class GPSNode(Node):
         self.port = '/dev/ttyAMA0'
         self.baudrate = 9600
         self.bad_checksums = 0   # ile zdań odrzucono przez złą sumę kontrolną
+        self.altitude_logged = False   # czy wypisano już w logu wysokość stacji
+        self.geoid_warned = False      # czy ostrzeżono o braku odstępu geoidy w GGA
         
         try:
             self.serial_port = serial.Serial(self.port, self.baudrate, timeout=1)
@@ -49,6 +51,18 @@ class GPSNode(Node):
         self.timer = self.create_timer(0.1, self.read_gps)
 
     def parse_nmea_gga(self, line):
+        """Odczytuje pozycję ze zdania GGA.
+
+        Zwraca (szerokość, długość, wysokość nad elipsoidą WGS-84, odstęp geoidy N)
+        albo None, gdy odbiornik nie ma pozycji.
+
+        GGA podaje wysokość anteny nad poziomem morza (geoidą) H w polu 9
+        i odstęp geoidy od elipsoidy N w polu 11. Wiadomość NavSatFix wymaga
+        wysokości nad elipsoidą WGS-84, więc publikujemy h = H + N. Tej samej
+        powierzchni używa wysokość geometryczna statków z ADS-B, dlatego kąt
+        elewacji w decoder_node jest wtedy liczony poprawnie.
+        Jeśli odbiornik nie poda N (puste pole), zwracamy h = H i N = None.
+        """
         try:
             parts = line.split(',')
             # Pozycja 6 to status FIX (1=GPS fix, 2=DGPS fix)
@@ -65,13 +79,41 @@ class GPSNode(Node):
                 longitude = float(raw_lon[:3]) + (float(raw_lon[3:]) / 60.0)
                 if lon_dir == 'W': longitude = -longitude
 
-                # Wysokość n.p.m.
-                altitude = float(parts[9])
-                return latitude, longitude, altitude
+                # Wysokość nad poziomem morza (geoidą) H - pole 9
+                altitude_msl = float(parts[9])
+
+                # Odstęp geoidy od elipsoidy N - pole 11 (może być puste)
+                geoid_sep = None
+                if len(parts) >= 12 and parts[11]:
+                    try:
+                        geoid_sep = float(parts[11])
+                    except ValueError:
+                        geoid_sep = None
+
+                # Wysokość nad elipsoidą WGS-84: h = H + N
+                if geoid_sep is not None:
+                    altitude = altitude_msl + geoid_sep
+                else:
+                    altitude = altitude_msl
+                return latitude, longitude, altitude, geoid_sep
         except Exception:
             pass
         return None
-    
+
+    def report_altitude(self, altitude, geoid_sep):
+        """Jednorazowa informacja w logu, jaka wysokość stacji jest publikowana."""
+        if geoid_sep is None:
+            if not self.geoid_warned:
+                self.get_logger().warn(
+                    "Odbiornik GPS nie podaje odstępu geoidy (pole 11 zdania GGA) - "
+                    "wysokość w /gps/fix jest nad poziomem morza, a nie nad elipsoidą WGS-84.")
+                self.geoid_warned = True
+        elif not self.altitude_logged:
+            self.get_logger().info(
+                f"Wysokość stacji: {altitude - geoid_sep:.1f} m n.p.m. + odstęp geoidy "
+                f"{geoid_sep:.1f} m = {altitude:.1f} m nad elipsoidą WGS-84 (publikowana w /gps/fix).")
+            self.altitude_logged = True
+
     def parse_nmea_rmc(self, line):
         # Suma kontrolna jest już sprawdzona w read_gps()
         try:
@@ -114,7 +156,8 @@ class GPSNode(Node):
                 if line.startswith(('$GPGGA', '$GNGGA')):
                     coords = self.parse_nmea_gga(line)
                     if coords:
-                        lat, lon, alt = coords
+                        lat, lon, alt, geoid_sep = coords
+                        self.report_altitude(alt, geoid_sep)
                         msg = NavSatFix()
                         msg.header.stamp = stamp_system
                         msg.header.frame_id = "gps_link"
@@ -122,7 +165,7 @@ class GPSNode(Node):
                         msg.status.service = NavSatStatus.SERVICE_GPS
                         msg.latitude = lat
                         msg.longitude = lon
-                        msg.altitude = alt
+                        msg.altitude = alt   # nad elipsoidą WGS-84 (H + N), zgodnie z NavSatFix
                         self.publisher_.publish(msg)
 
                 elif line.startswith(('$GPRMC', '$GNRMC')):

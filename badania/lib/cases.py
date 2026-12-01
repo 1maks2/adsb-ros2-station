@@ -309,10 +309,17 @@ def case_nmea():
             for opis, s, exp in cases]
     # Parsowanie
     pos = g.GPSNode.parse_nmea_gga(None, gga)
-    rows.append(row('T2.1', 'parsowanie GGA', 'szer./dł./wys.', '50,0 / 20,0 / 250,0',
-                    ' / '.join(fmt(v, 1) for v in pos) if pos else 'brak',
+    rows.append(row('T2.1', 'parsowanie GGA', 'szer./dł./wys. nad elipsoidą (H + N)',
+                    '50,0 / 20,0 / 290,0',
+                    ' / '.join(fmt(v, 1) for v in pos[:3]) if pos else 'brak',
                     pos is not None and abs(pos[0] - 50) < 1e-9 and abs(pos[1] - 20) < 1e-9
-                    and abs(pos[2] - 250) < 1e-9))
+                    and abs(pos[2] - 290) < 1e-9 and abs(pos[3] - 40) < 1e-9))
+    gga_no_n = nmea('GPGGA,120000.00,5000.00000,N,02000.00000,E,1,09,1.00,250.0,M,,M,,')
+    pos_n = g.GPSNode.parse_nmea_gga(None, gga_no_n)
+    rows.append(row('T2.1', 'parsowanie GGA bez odstępu geoidy', 'puste pole 11',
+                    'wys. 250,0 (n.p.m.)',
+                    f'wys. {fmt(pos_n[2], 1)}' if pos_n else 'brak',
+                    pos_n is not None and abs(pos_n[2] - 250) < 1e-9 and pos_n[3] is None))
     rows.append(row('T2.1', 'parsowanie GGA bez fixa', 'jakość 0', 'brak pozycji',
                     'brak pozycji' if g.GPSNode.parse_nmea_gga(None, gga_0) is None else 'pozycja',
                     g.GPSNode.parse_nmea_gga(None, gga_0) is None))
