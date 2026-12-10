@@ -58,7 +58,7 @@ W kontenerze (najpierw `source /ros2_ws/install/setup.bash`, żeby ROS znał typ
 - `ros2_ws/src/aircraft_tracker/` – węzły ROS 2 (Python) oraz moduły `adsb_decoder.py` i `clock_offset.py`, oba bez zależności od ROS
 - `ros2_ws/src/aircraft_interfaces/` – własny typ komunikatu `AircraftState`
 - `ros2_ws/start_nodes.sh` – skrypt startowy kontenera (budowanie, węzły, nagrywanie, poprawne zamykanie)
-- `Dockerfile`, `docker-composer.yml` – obraz i kontener (ROS 2 Jazzy)
+- `Dockerfile`, `docker-compose.yml` – obraz i kontener (ROS 2 Jazzy)
 - `system/` – kopia plików konfiguracyjnych systemu (usługi systemd, `config.txt`, skrypt przycisku) i stanu systemu
 - `badania/` – testy i skrypty analizy wyników (instrukcja w `badania/README.md`)
 - `backup_system.sh` – kopia zapasowa konfiguracji i kodu do tego repozytorium
@@ -67,7 +67,7 @@ W kontenerze (najpierw `source /ros2_ws/install/setup.bash`, żeby ROS znał typ
 1. Zainstaluj Ubuntu na RPi i sklonuj repozytorium do `~/ros2_sdr`.
 2. Zainstaluj pakiety: `sudo apt install $(cat system/state/apt-packages-manual.txt)`.
 3. Skopiuj `system/files/*` do `/`, potem `sudo systemctl daemon-reload` i włącz usługi z `system/state/enabled-services.txt`.
-4. Zbuduj obraz: `docker compose -f docker-composer.yml build`.
+4. Zbuduj obraz: `docker compose -f docker-compose.yml build`.
 5. Uruchom ponownie RPi.
 
 ## Licencja

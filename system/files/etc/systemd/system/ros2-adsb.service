@@ -4,8 +4,8 @@ After=docker.service dump1090.service
 Requires=docker.service
 
 [Service]
-ExecStart=/usr/bin/docker compose -f /home/maks/ros2_sdr/docker-composer.yml up
-ExecStop=/usr/bin/docker compose -f /home/maks/ros2_sdr/docker-composer.yml down
+ExecStart=/usr/bin/docker compose -f /home/maks/ros2_sdr/docker-compose.yml up
+ExecStop=/usr/bin/docker compose -f /home/maks/ros2_sdr/docker-compose.yml down
 Restart=on-failure
 User=maks
 WorkingDirectory=/home/maks/ros2_sdr
