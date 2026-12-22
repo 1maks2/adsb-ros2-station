@@ -1,7 +1,7 @@
 UNIT FILE                                      STATE   PRESET
 snap-bare-5.mount                              enabled enabled
-snap-chromium-3389.mount                       enabled enabled
-snap-chromium-3422.mount                       enabled enabled
+snap-chromium-3611.mount                       enabled enabled
+snap-chromium-3621.mount                       enabled enabled
 snap-core22-2412.mount                         enabled enabled
 snap-core22-3178.mount                         enabled enabled
 snap-core24-1644.mount                         enabled enabled
@@ -13,9 +13,11 @@ snap-cups-1274.mount                           enabled enabled
 snap-firefox-7764.mount                        enabled enabled
 snap-gnome\x2d42\x2d2204-245.mount             enabled enabled
 snap-gnome\x2d46\x2d2404-154.mount             enabled enabled
+snap-gnome\x2dcore26-41.mount                  enabled enabled
 snap-gtk\x2dcommon\x2dthemes-1535.mount        enabled enabled
 snap-mesa\x2d2404-1166.mount                   enabled enabled
 snap-mesa\x2d2404-1836.mount                   enabled enabled
+snap-mesa\x2d2604-122.mount                    enabled enabled
 snap-snap\x2dstore-1391.mount                  enabled enabled
 snap-snap\x2dstore-1448.mount                  enabled enabled
 snap-snapd-28255.mount                         enabled enabled
@@ -133,4 +135,4 @@ ua-timer.timer                                 enabled enabled
 update-notifier-download.timer                 enabled enabled
 update-notifier-motd.timer                     enabled enabled
 
-133 unit files listed.
+135 unit files listed.

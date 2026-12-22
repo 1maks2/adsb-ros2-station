@@ -80,7 +80,7 @@ def eta_after(seed, p, duration, after_s=30.0):
     return nv / n if n else math.nan
 
 
-def study_loss(seeds, duration, losses=(0.0, 0.1, 0.3, 0.5)):
+def study_loss(seeds, duration, losses=(0.0, 0.1, 0.3, 0.5, 0.8, 0.9)):
     runs, summary, errs_by_p = [], [], {}
     for p in losses:
         rr = [run_one(s, p, duration) for s in range(seeds)]
