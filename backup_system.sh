@@ -1,7 +1,5 @@
 #!/bin/bash
-# Zbiera konfigurację Raspberry Pi do katalogu system/ w repozytorium,
-# robi commit i push. Uruchamiaj z katalogu projektu: ./backup_system.sh
-# Skrypt sam poprosi o hasło sudo (część plików jest czytelna tylko dla roota).
+#backup systemu i całego rosa
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -9,7 +7,6 @@ DEST="$REPO_DIR/system"
 FILES_DIR="$DEST/files"
 STATE_DIR="$DEST/state"
 
-# 1 = kopiuj też konfigurację sieci (netplan). UWAGA: zawiera hasła Wi-Fi!
 INCLUDE_NETPLAN=0
 
 FILES=(

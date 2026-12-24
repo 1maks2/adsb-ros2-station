@@ -83,7 +83,7 @@ class SDRRadarNode(Node):
         # /aircraft/raw    - linie SBS (port 30003): dane już rozkodowane przez dump1090
         # /aircraft/frames - surowe ramki Mode S/ADS-B w formacie AVR (port 30002),
         #                    np. "*8D4840D6202CC371C32CE0576098;" - do własnego dekodowania później
-        self.sbs_pub = self.create_publisher(String, '/aircraft/raw', 10)
+        self.sbs_pub = self.create_publisher(String, '/aircraft/sbs', 10)
         self.frames_pub = self.create_publisher(String, '/aircraft/frames', 10)
 
         # network_mode: host -> dump1090 na tym samym RPi jest pod 127.0.0.1

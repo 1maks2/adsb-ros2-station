@@ -36,7 +36,6 @@ class ClockOffset:
         self.gps_delay = gps_delay            # [s] opóźnienie odczytu zdania NMEA
         self.pending = []                     # próbki odstające (kandydaci na skok)
         self.last_sample_sys = None           # czas RPi ostatniej próbki [s]
-        self.jumps = 0                        # ile razy wykryto przestawienie zegara
         self.outliers = 0                     # ile próbek odrzucono jako odstające
 
     # ------------------------------------------------------------------ #
@@ -62,7 +61,6 @@ class ClockOffset:
                 self.samples.clear()
                 self.samples.extend(self.pending)
                 self.pending.clear()
-                self.jumps += 1
                 return True
             self.pending.pop(0)    # niezgodne między sobą - zapominamy najstarszą
         self.outliers += 1

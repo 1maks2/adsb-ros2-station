@@ -75,7 +75,7 @@ def export(session_dir, out_dir=None, warn=print):
         t_min, t_max = min(t_min, t), max(t_max, t)
         if topic == '/aircraft/frames':
             d['ramki'].append({'t_log': t, 'ramka': m.data.strip()})
-        elif topic == '/aircraft/raw':
+        elif topic in ('/aircraft/sbs', '/aircraft/raw'):
             r = parse_sbs(m.data)
             if r:
                 r['t_log'] = t

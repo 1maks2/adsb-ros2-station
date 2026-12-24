@@ -14,7 +14,7 @@ import re
 import sys
 
 TOPICS = ['/aircraft/raw', '/aircraft/frames', '/aircraft/state', '/gps/fix',
-          '/gps/time_ref', '/system/undervoltage', '/system/cpu_temp']
+          '/gps/time_ref', '/system/undervoltage', '/system/cpu_temp', '/aircraft/sbs']
 
 
 def session_files(session_dir):

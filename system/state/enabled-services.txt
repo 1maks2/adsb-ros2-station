@@ -8,8 +8,8 @@ snap-core24-1644.mount                         enabled enabled
 snap-core24-2125.mount                         enabled enabled
 snap-core26-649.mount                          enabled enabled
 snap-core26-751.mount                          enabled enabled
-snap-cups-1264.mount                           enabled enabled
 snap-cups-1274.mount                           enabled enabled
+snap-cups-1323.mount                           enabled enabled
 snap-firefox-7764.mount                        enabled enabled
 snap-gnome\x2d42\x2d2204-245.mount             enabled enabled
 snap-gnome\x2d46\x2d2404-154.mount             enabled enabled

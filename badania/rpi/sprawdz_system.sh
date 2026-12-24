@@ -46,7 +46,7 @@ SESJA=$(docker exec "$KONT" bash -c "ls -td /ros2_ws/bags/sesja_* 2>/dev/null | 
 log "  bieżąca sesja: $SESJA"
 
 log "--- Częstotliwości tematów (12 s na temat, ok. 1,5 min) ---"
-for t in /aircraft/frames /aircraft/raw /aircraft/state /gps/fix /gps/time_ref /system/cpu_temp /system/undervoltage; do
+for t in /aircraft/frames /aircraft/sbs /aircraft/state /gps/fix /gps/time_ref /system/cpu_temp /system/undervoltage; do
     hz=$(docker exec "$KONT" bash -c "$ROS timeout 12 ros2 topic hz $t 2>/dev/null" | grep "average rate" | tail -1 | awk '{print $3}')
     if [ -n "$hz" ]; then ok "$t: $hz Hz"; else
         case $t in

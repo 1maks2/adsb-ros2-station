@@ -66,45 +66,126 @@ def station_from_fix(fixes):
 # =========================================================================== #
 # 2. Czas (W9, ustalenie F1)
 # =========================================================================== #
-def time_analysis(tref, window_min=10.0, step_s=0.5, gps_delay=0.150):
-    """Przesunięcie zegara RPi względem GPS: seria delta_k, estymata, skoki.
+def time_analysis(tref, window_min=10.0, step_s=0.5, gps_delay=0.150, rolling_s=300.0, grid_s=30.0):
+    """Przesunięcie zegara RPi względem GPS: seria delta_k, skoki, przesunięcie zmienne w czasie.
 
     delta_k = time_ref - stamp + gps_delay (tak samo jak clock_offset.py w decoder_node).
+    Bez NTP zegar RPi dryfuje, więc jedno przesunięcie na całą sesję nie wystarcza.
+    Przesunięcie w chwili t = mediana delta_k z okna +-rolling_s/2 wokół t
+    (siatka co grid_s, interpolacja liniowa), liczona osobno między skokami.
+    delta_hat = mediana z ostatnich window_min minut (tylko do zestawień).
     """
     if not tref:
         return {'dostepny': False}
     t = [r['t_log'] for r in tref]
     delta = [r['time_ref'] - r['stamp'] + gps_delay for r in tref]
     # skoki: odchylenie od mediany ostatnich 15 próbek, potwierdzone 3 próbkami
+    tau = [r['time_ref'] for r in tref]
     steps, hist, pend = [], [], []
-    for ti, d in zip(t, delta):
+    for i, (ti, d) in enumerate(zip(t, delta)):
         med = common.percentile(hist[-15:], 50) if len(hist) >= 5 else None
         if med is not None and abs(d - med) > step_s:
-            pend.append((ti, d))
+            pend.append((ti, d, i))
             if len(pend) >= 3:
                 if max(p[1] for p in pend) - min(p[1] for p in pend) <= step_s:
+                    k = pend[0][2]
+                    # zdania RMC przychodzą co 1 s: przy skoku zegara komputera (np. NTP)
+                    # nietypowy jest odstęp znaczników komputera, a przy poprawieniu czasu
+                    # przez odbiornik GPS (zimny start) odstęp czasu GPS
+                    zegar = k > 0 and abs((tau[k] - tau[k - 1]) - 1) < abs((t[k] - t[k - 1]) - 1)
                     steps.append({'t_log': pend[0][0], 'od_startu_min': (pend[0][0] - t[0]) / 60,
-                                  'skok_s': pend[-1][1] - med})
+                                  'skok_s': pend[-1][1] - med,
+                                  'zrodlo': 'zegar komputera' if zegar else 'odbiornik GPS'})
                     hist = [p[1] for p in pend]
                 pend = []
             continue
         pend = []
         hist.append(d)
-    # estymata: mediana z końca sesji, ale tylko z próbek PO ostatnim skoku (F1)
+    # estymata końcowa: mediana z końca sesji, tylko z próbek PO ostatnim skoku (F1)
     t_end = t[-1]
     t_from = t_end - window_min * 60
     if steps:
         t_from = max(t_from, steps[-1]['t_log'])
     win = [d for ti, d in zip(t, delta) if ti >= t_from]
     d_hat = common.percentile(win, 50)
+
+    # przesunięcie zmienne w czasie (mediana ruchoma), osobno w odcinkach między skokami
+    # zegara komputera; pomiary sprzed poprawienia czasu przez odbiornik GPS są pomijane
+    gps_fix = [s_['t_log'] for s_ in steps if s_['zrodlo'] == 'odbiornik GPS']
+    t_valid = max(gps_fix) if gps_fix else t[0]
+    bounds = [t_valid] + [s_['t_log'] for s_ in steps
+                          if s_['zrodlo'] == 'zegar komputera' and s_['t_log'] > t_valid] + [t_end + 1e-6]
+    segs = []
+    for a, b in zip(bounds, bounds[1:]):
+        idx = [i for i, ti in enumerate(t) if a <= ti < b]
+        if len(idx) < 10:
+            continue
+        ts = [t[i] for i in idx]
+        ds = [delta[i] for i in idx]
+        # odrzucenie pojedynczych odstających (> 0,5 s od mediany odcinka)
+        m0 = common.percentile(ds, 50)
+        pairs = [(x, y) for x, y in zip(ts, ds) if abs(y - m0) <= step_s]
+        grid = []
+        g = pairs[0][0]
+        j0 = 0
+        while g <= pairs[-1][0] + grid_s:
+            while j0 < len(pairs) and pairs[j0][0] < g - rolling_s / 2:
+                j0 += 1
+            j = j0
+            vals = []
+            while j < len(pairs) and pairs[j][0] <= g + rolling_s / 2:
+                vals.append(pairs[j][1])
+                j += 1
+            if len(vals) >= 10:
+                grid.append((g, common.percentile(vals, 50)))
+            g += grid_s
+        if grid:
+            segs.append((a, b, grid))
+
+    def delta_at(x):
+        if not segs:
+            return d_hat
+        seg = segs[-1]
+        for sg in segs:
+            if sg[0] <= x < sg[1]:
+                seg = sg
+                break
+        else:
+            if x < segs[0][0]:
+                seg = segs[0]
+        grid = seg[2]
+        if x <= grid[0][0]:
+            return grid[0][1]
+        if x >= grid[-1][0]:
+            return grid[-1][1]
+        k = int((x - grid[0][0]) // grid_s)
+        k = max(0, min(k, len(grid) - 2))
+        while k + 1 < len(grid) - 1 and grid[k + 1][0] < x:
+            k += 1
+        while k > 0 and grid[k][0] > x:
+            k -= 1
+        (x0, y0), (x1, y1) = grid[k], grid[k + 1]
+        return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 > x0 else y0
+
+    last = segs[-1][2] if segs else []
+    zmiana = (max(v for _, v in last) - min(v for _, v in last)) if last else math.nan
+    stale_err = [abs(d_hat - v) for _, v in last]
+    fazy = [round((st % 0.1) * 1000) % 100 for st in (r['stamp'] for r in tref)]
+    moda = max(set(fazy), key=fazy.count)
+    tyk = sum(1 for fz in fazy if ((fz - moda) % 100) <= 4 or ((fz - moda) % 100) >= 98)
     return {'dostepny': True, 'delta_hat': d_hat, 'sigma': common.stdev(win),
             'n_okno': len(win), 'okno_min': window_min, 'skoki': steps,
             'delta_pierwsza': delta[0], 'delta_ostatnia': delta[-1],
-            't': t, 'delta': delta}
+            'okno_ruchome_s': rolling_s,
+            'zmiana_przesuniecia_s': zmiana,
+            'blad_stalego_przesuniecia_max_s': max(stale_err) if stale_err else math.nan,
+            'odczyty_przy_tyknieciu_proc': 100 * tyk / len(fazy),
+            't': t, 'delta': delta, 'grid': [p for sg in segs for p in sg[2]],
+            'f': delta_at}
 
 
 def utc(t_log, tm):
-    return t_log + tm['delta_hat'] if tm.get('dostepny') else t_log
+    return t_log + tm['f'](t_log) if tm.get('dostepny') else t_log
 
 
 # =========================================================================== #
@@ -244,13 +325,17 @@ def compute(d, args):
     res['stacja_alt_m'] = st[2] if st else math.nan
 
     # W9: czas
-    tm = time_analysis(d['czas_gps'], args.okno_czasu, gps_delay=args.gps_delay)
+    tm = time_analysis(d['czas_gps'], args.okno_czasu, gps_delay=args.gps_delay,
+                       rolling_s=60 * args.okno_ruchome)
     res['gps_delay_s'] = args.gps_delay
-    res['czas'] = {k: v for k, v in tm.items() if k not in ('t', 'delta')}
+    res['czas'] = {k: v for k, v in tm.items() if k not in ('t', 'delta', 'grid', 'f')}
     live = [r for r in d['stan'] if r['time_source'] == 1]
     res['stan_z_czasem_gps_proc'] = 100 * len(live) / len(d['stan']) if d['stan'] else math.nan
     if live and tm.get('dostepny'):
-        err = [abs(r['clock_offset'] - tm['delta_hat']) for r in live]
+        err = [abs(r['clock_offset'] - tm['f'](r['t_log'])) for r in live]
+        err_st = [abs(r['clock_offset'] - tm['delta_hat']) for r in live]
+        res['korekta_na_zywo_vs_stala_mediana_s'] = common.percentile(err_st, 50)
+        res['korekta_na_zywo_vs_stala_max_s'] = max(err_st)
         res['korekta_na_zywo_blad_mediana_s'] = common.percentile(err, 50)
         res['korekta_na_zywo_blad_max_s'] = max(err)
         res['korekta_na_zywo_blad_gt_1s_proc'] = 100 * sum(e > 1 for e in err) / len(err)
@@ -571,7 +656,11 @@ def make_plots(out, res, tm, dec_pos, per_ac, diffs, st, d):
         t0 = tm['t'][0]
         x = [(t - t0) / 60 for t in tm['t']]
         y = [dd - tm['delta_hat'] for dd in tm['delta']]
-        ax.plot(x, y, '.', ms=1.5, color=common.KOLORY['akcent'], label=r'$\delta_k - \hat\delta$')
+        ax.plot(x, y, '.', ms=1.5, color=common.KOLORY['akcent'], label=r'pomiary $\delta_k$')
+        ax.plot([(g - t0) / 60 for g, _ in tm['grid']], [v - tm['delta_hat'] for _, v in tm['grid']],
+                '-', lw=1.0, color=common.KOLORY['linia'],
+                label=f"mediana ruchoma {fmt(tm['okno_ruchome_s'] / 60, 0)} min")
+        ax.legend(loc='upper right', fontsize=8, frameon=False)
         for s in tm['skoki']:
             ax.axvline(s['od_startu_min'], color=common.KOLORY['LOCAL'], lw=0.8, ls='--')
             ax.text(s['od_startu_min'], ax.get_ylim()[1] * 0.9 if ax.get_ylim()[1] > 0 else 0.5,
@@ -598,7 +687,9 @@ def main():
     ap.add_argument('--id', help='identyfikator sesji, np. R-02 (z sesje.csv)')
     ap.add_argument('--notatka', default='', help='krótki opis (miejsce, antena, pogoda)')
     ap.add_argument('--okno-czasu', type=float, default=10.0,
-                    help='z ilu ostatnich minut liczyć przesunięcie zegara [min]')
+                    help='z ilu ostatnich minut liczyć przesunięcie końcowe do zestawień [min]')
+    ap.add_argument('--okno-ruchome', type=float, default=5.0,
+                    help='szerokość okna mediany ruchomej przesunięcia zegara [min]')
     ap.add_argument('--koniec', help='chwila odcięcia zasilania "RRRR-MM-DD GG:MM:SS" '
                     '(z journalctl --list-boots, czas lokalny)')
     ap.add_argument('--strefa', default='Europe/Warsaw')
@@ -637,8 +728,14 @@ def main():
         print(f"zegar: delta = {fmt(tmr['delta_hat'], 3)} s, sigma = {fmt(tmr['sigma'], 3)} s, "
               f"skoki: {[(round(s['od_startu_min'], 1), round(s['skok_s'], 2)) for s in tmr['skoki']]}")
     if 'korekta_na_zywo_blad_mediana_s' in res:
-        print(f"korekta na żywo vs końcowa: mediana {fmt(res['korekta_na_zywo_blad_mediana_s'], 3)} s, "
-              f"> 1 s w {fmt(res['korekta_na_zywo_blad_gt_1s_proc'], 1)} % komunikatów")
+        print(f"korekta na żywo vs przesunięcie zmienne: mediana {fmt(res['korekta_na_zywo_blad_mediana_s'], 3)} s, "
+              f"maks. {fmt(res['korekta_na_zywo_blad_max_s'], 3)} s "
+              f"(vs jedno przesunięcie: mediana {fmt(res['korekta_na_zywo_vs_stala_mediana_s'], 3)} s, "
+              f"maks. {fmt(res['korekta_na_zywo_vs_stala_max_s'], 3)} s)")
+    if tmr.get('dostepny'):
+        print(f"zmiana przesunięcia w sesji: {fmt(1000 * tmr['zmiana_przesuniecia_s'], 1)} ms, "
+              f"błąd jednego przesunięcia maks. {fmt(1000 * tmr['blad_stalego_przesuniecia_max_s'], 1)} ms, "
+              f"odczyty przy tyknięciu {fmt(tmr['odczyty_przy_tyknieciu_proc'], 0)} %")
     print(f"temperatura max {fmt(res['temp_max'], 1)} °C, fix GPS {fmt(res['eta_gps_proc'], 1)} % czasu")
     print(f"\nWyniki: {out}")
 
